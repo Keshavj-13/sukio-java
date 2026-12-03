@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inference &amp; Computer Vision Sandbox: Sukio</title>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <link rel="stylesheet" href="/css/sukio.css">
+</head>
+<body>
+    <nav th:replace="~{fragments/navbar :: navbar('predict')}"></nav>
+
+    <main>
+        <div class="header-bar">
+            <div>
+                <h1>Inference &amp; Prediction Sandbox</h1>
+                <p style="color: var(--text-muted); font-size: 0.95rem;">Test real-time predictions across Tabular feature matrices and Computer Vision image inputs.</p>
+            </div>
+        </div>
+
+        <div class="tabs-nav">
+            <button class="tab-btn active" id="tab-btn-tabular" onclick="switchTab('tabular')">Tabular Inference (JSON)</button>
+            <button class="tab-btn" id="tab-btn-vision" onclick="switchTab('vision')">Computer Vision (Grad-CAM)</button>
+            <button class="tab-btn" id="tab-btn-nlp" onclick="switchTab('nlp')">NLP Text Saliency</button>
+        </div>
+
+        <!-- ================= TABULAR TAB ================= -->
+        <div id="tab-tabular" class="tab-content active">
+            <div class="grid-layout grid-layout--equal">
+                <div class="card">
+                    <h2>Tabular Request Vector</h2>
+                    <form id="predict-form"
+                          hx-post="/predict/run"
+                          hx-target="#prediction-result"
+                          hx-swap="outerHTML">
+                        <div class="form-group">
+                            <label>Model ID</label>
+                            <input type="number" name="model_id" id="model_id" th:value="${selectedModelId != null ? selectedModelId : 1}" min="1" required />
+                            <select th:if="${!#lists.isEmpty(models)}" id="model-select" style="margin-top: 0.5rem;" onchange="document.getElementById('model_id').value = this.value">
+                                <option value="" disabled selected>-- Or select from registered models --</option>
+                                <option th:each="m : ${models}"
+                                        th:value="${m.id}"
+                                        th:text="${m.name + ' (' + m.modelType + ' - Score: ' + (m.accuracy != null ? #numbers.formatDecimal(m.accuracy, 1, 3) : '--') + ')'}"
+                                        th:selected="${selectedModelId != null && selectedModelId == m.id}">
+                                </option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Feature Vector (JSON)</label>
+                            <textarea name="features" id="features-input" placeholder='{"pclass": 1, "sex": "female", "age": 29, "fare": 150.0}'>{"pclass": 1, "sex": "female", "age": 29, "fare": 150.0}</textarea>
+                        </div>
+
+                        <button type="submit" id="btn-run-prediction" style="width: 100%;">Run Real-Time Prediction</button>
+                    </form>
+                </div>
+
+                <div>
+                    <div id="prediction-result" class="card" th:fragment="predictionResult">
+                        <h2>
+                            <span>Prediction Verdict</span>
+                            <span th:if="${prediction != null}" class="badge badge-success">SUCCESS</span>
+                        </h2>
+
+                        <div th:if="${prediction == null}" class="result-box">
+                            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Awaiting Payload</div>
+                            <div style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0.5rem;">
+                                Select model and provide feature values on the left, then trigger prediction.
+                            </div>
+                        </div>
+
+                        <div th:if="${prediction != null}" class="result-box">
+                            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Predicted Class / Output</div>
+                            <div class="result-val" id="prediction-value" th:text="${prediction.prediction}">1</div>
+
+                            <div th:if="${prediction.confidence != null}" style="margin-top: 0.75rem; font-size: 0.9rem; color: var(--text-muted);">
+                                Confidence Score: <strong style="color: #fff;" th:text="${#numbers.formatDecimal(prediction.confidence * 100, 1, 1) + '%'}">95.0%</strong>
+                            </div>
+
+                            <div th:if="${prediction.modelName != null}" style="margin-top: 0.25rem; font-size: 0.85rem; color: var(--text-muted);">
+                                Evaluated by: <span th:text="${prediction.modelName}">Model</span>
+                            </div>
+
+                            <!-- SOTA Conformal Prediction Set -->
+                            <div th:if="${prediction.conformalPredictionSet != null}" style="margin-top: 0.85rem; padding: 0.5rem 0.75rem; background: rgba(96, 165, 250, 0.12); border: 1px solid rgba(96, 165, 250, 0.35); border-radius: 6px; font-size: 0.85rem;">
+                                <strong style="color: var(--primary);">Conformal Prediction Set (90% Coverage Guarantee):</strong>
+                                <span style="font-family: monospace; color: #fff; margin-left: 0.35rem;" th:text="${prediction.conformalPredictionSet}">{positive}</span>
+                            </div>
+
+                            <!-- SOTA Actionable Counterfactual Recourse -->
+                            <div th:if="${prediction.actionableRecourse != null}" style="margin-top: 0.85rem; padding: 0.75rem; background: rgba(52, 211, 153, 0.08); border: 1px solid rgba(52, 211, 153, 0.3); border-radius: 6px; font-size: 0.85rem; line-height: 1.5;">
+                                <strong style="color: var(--success);">Actionable Algorithmic Recourse (DiCE):</strong>
+                                <p style="color: var(--text-primary); margin-top: 0.35rem;" th:text="${prediction.actionableRecourse}">Recourse steps</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= COMPUTER VISION TAB ================= -->
+        <div id="tab-vision" class="tab-content">
+            <div class="grid-layout grid-layout--equal">
+                <div class="card">
+                    <h2>Vision Model &amp; Image Input</h2>
+                    <form id="vision-predict-form"
+                          hx-post="/predict/vision"
+                          hx-target="#vision-result"
+                          hx-swap="outerHTML"
+                          hx-encoding="multipart/form-data"
+                          enctype="multipart/form-data">
+                        
+                        <div class="form-group">
+                            <label>Target Vision Model</label>
+                            <select name="vision_model" id="vision_model">
+                                <option value="MobileNet-V3 Ultra-Fast Digit Classifier" selected>MobileNet-V3 Ultra-Fast Digit Classifier (ONNX, 3ms)</option>
+                                <option value="PathMNIST Histology Classifier (PyTorch, 9 Classes)">PathMNIST Histology Classifier (PyTorch ConvNet, 9 Classes)</option>
+                                <option value="ResNet-50 Enterprise Vision">ResNet-50 Enterprise Visual Classifier (PyTorch, 14ms)</option>
+                                <option value="YOLOv8 Industrial Defect Inspector">YOLOv8 Industrial Defect Inspector (PyTorch, 21ms)</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Upload Image or Pick Test Sample</label>
+                            <div class="upload-dropzone" onclick="document.getElementById('vision-file').click()">
+                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-bottom:0.5rem; color:var(--primary);"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                                <div>Click to browse or drop image (PNG, JPG)</div>
+                                <input type="file" name="image" id="vision-file" accept="image/*" style="display: none;" onchange="previewSelectedImage(this)">
+                            </div>
+                            <div id="vision-edge-status" style="display: none; margin-top: 0.5rem; font-size: 0.8rem; padding: 0.5rem 0.75rem; border-radius: 6px; background: rgba(52, 211, 153, 0.1); border: 1px solid rgba(52, 211, 153, 0.3); color: var(--success);"></div>
+
+                            <input type="hidden" name="sample_image" id="sample_image_input" value="digit_7">
+
+                            <div style="margin-top: 1rem;">
+                                <span style="font-size:0.75rem; text-transform:uppercase; color:var(--text-muted); font-weight:600;">Or use benchmark samples:</span>
+                                <div class="sample-buttons">
+                                    <button type="button" class="btn btn-outline" style="font-size:0.8rem; padding:0.35rem 0.65rem;" onclick="selectSample('digit_7', 'MobileNet-V3 Ultra-Fast Digit Classifier')">Digit 7 (MNIST)</button>
+                                    <button type="button" class="btn btn-outline" style="font-size:0.8rem; padding:0.35rem 0.65rem;" onclick="selectSample('pcb_defect', 'YOLOv8 Industrial Defect Inspector')">PCB Solder Defect</button>
+                                    <button type="button" class="btn btn-outline" style="font-size:0.8rem; padding:0.35rem 0.65rem;" onclick="selectSample('colon_histology', 'PathMNIST Histology Classifier (PyTorch, 9 Classes)')">Colon Histology (PathMNIST)</button>
+                                    <button type="button" class="btn btn-outline" style="font-size:0.8rem; padding:0.35rem 0.65rem;" onclick="selectSample('cat', 'ResNet-50 Enterprise Vision')">Tabby Cat (ImageNet)</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="submit" id="btn-run-vision-prediction" style="width: 100%; justify-content: center; margin-top: 1rem;">
+                            Run Vision Inference &rarr;
+                        </button>
+                    </form>
+                </div>
+
+                <div>
+                    <!-- Vision Prediction Result Container -->
+                    <div id="vision-result" class="card" th:fragment="visionPredictionResult">
+                        <h2>
+                            <span>Vision Prediction Output</span>
+                            <span th:if="${visionPrediction != null}" class="badge badge-success">SUCCESS</span>
+                        </h2>
+
+                        <div th:if="${visionPrediction == null}" class="result-box">
+                            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Awaiting Image Input</div>
+                            <div style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0.5rem;">
+                                Select a benchmark sample or upload an image on the left, then click <em>Run Vision Inference</em>.
+                            </div>
+                        </div>
+
+                        <div th:if="${visionPrediction != null}" class="result-box">
+                            <div style="display: flex; gap: 1rem; align-items: flex-start; flex-wrap: wrap;">
+                                <div th:if="${visionPrediction.imagePreview != null and !visionPrediction.imagePreview.isEmpty()}" style="text-align: center;">
+                                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.25rem;">Input Raster</div>
+                                    <img th:src="${visionPrediction.imagePreview}" alt="Inspected Frame" class="preview-img" id="result-preview-image" style="max-height: 120px; border-radius: 6px; border: 1px solid var(--border);">
+                                </div>
+                                <div th:if="${visionPrediction.gradcamHeatmapSvg != null and !visionPrediction.gradcamHeatmapSvg.isEmpty()}" style="text-align: center;">
+                                    <div style="font-size: 0.75rem; color: #ef4444; font-weight: 600; margin-bottom: 0.25rem;">Grad-CAM Saliency</div>
+                                    <img th:src="${visionPrediction.gradcamHeatmapSvg}" alt="Grad-CAM Saliency Map" class="preview-img" id="gradcam-preview-image" style="max-height: 120px; border-radius: 6px; border: 1px solid rgba(239, 68, 68, 0.4); background: #000;">
+                                </div>
+                            </div>
+
+                            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; margin-top: 0.75rem;">Detected Class Label</div>
+                            <div class="result-val" id="vision-predicted-class" th:text="${visionPrediction.predictedClass}">Digit 7 (Handwritten)</div>
+
+                            <div style="display: flex; justify-content: space-between; font-size: 0.9rem; margin-top: 0.5rem;">
+                                <span>Confidence: <strong style="color: var(--success);" id="vision-confidence" th:text="${#numbers.formatDecimal(visionPrediction.confidence * 100, 1, 1) + '%'}">99.1%</strong></span>
+                                <span>Latency: <strong style="color: #fff;" th:text="${visionPrediction.latencyMs + ' ms'}">3 ms</strong></span>
+                            </div>
+
+                            <div th:if="${visionPrediction.topProbabilities != null}" style="margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 0.75rem;">
+                                <div style="font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.5rem;">Class Probability Distribution:</div>
+                                <div th:each="entry : ${visionPrediction.topProbabilities}" style="margin-bottom: 0.5rem;">
+                                    <div style="display: flex; justify-content: space-between; font-size: 0.8rem;">
+                                        <span th:text="${entry.key}">Class</span>
+                                        <span th:text="${#numbers.formatDecimal(entry.value * 100, 1, 1) + '%'}">99%</span>
+                                    </div>
+                                    <div class="prob-bar">
+                                        <div class="prob-fill" th:style="'width: ' + ${entry.value * 100} + '%;'"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h2>Vision Hardware &amp; ONNX Acceleration</h2>
+                        <p style="font-size: 0.875rem; color: var(--text-muted); line-height: 1.6;">
+                            Computer vision inferences leverage lightweight neural architectures compiled for target hardware (CPU/GPU/Edge) with sub-25ms inference latency.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= NLP TEXT TAB ================= -->
+        <div id="tab-nlp" class="tab-content">
+            <div class="grid-layout grid-layout--equal">
+                <div class="card">
+                    <h2>Natural Language Text Input</h2>
+                    <form id="nlp-predict-form"
+                          hx-post="/predict/nlp"
+                          hx-target="#nlp-result"
+                          hx-swap="outerHTML">
+                        <div class="form-group">
+                            <label>Target NLP Model</label>
+                            <select name="nlp_model_id" id="nlp-model-select">
+                                <option value="999" selected>SST-2 TF-IDF Baseline (N-Gram Logistic LOO Saliency)</option>
+                                <option value="998">SST-2 PyTorch Transformer (Self-Attention LOO Saliency)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Input Document / Text String</label>
+                            <textarea name="text" id="nlp-text-input" rows="4" placeholder="Enter financial statement, customer review, or news article..." required>Operating earnings and revenue collapsed following severe regulatory penalties and customer churn.</textarea>
+                        </div>
+                        <div style="margin-bottom: 1rem;">
+                            <span style="font-size:0.75rem; text-transform:uppercase; color:var(--text-muted); font-weight:600;">Benchmark sample prompts:</span>
+                            <div class="sample-buttons">
+                                <button type="button" class="btn btn-outline" style="font-size:0.8rem; padding:0.35rem 0.65rem;" onclick="document.getElementById('nlp-text-input').value = 'Record breaking quarterly revenue exceeded analyst estimates with strong margin retention.'">Positive / Growth</button>
+                                <button type="button" class="btn btn-outline" style="font-size:0.8rem; padding:0.35rem 0.65rem;" onclick="document.getElementById('nlp-text-input').value = 'Severe restructuring and bankruptcy default following massive liquidity collapse.'">Negative / Default</button>
+                            </div>
+                        </div>
+                        <button type="submit" id="btn-run-nlp-prediction" style="width: 100%;">
+                            Analyze Text &amp; Token Saliency &rarr;
+                        </button>
+                    </form>
+                </div>
+
+                <div>
+                    <div id="nlp-result" class="card" th:fragment="nlpPredictionResult">
+                        <h2>
+                            <span>NLP Prediction &amp; Token Attribution</span>
+                            <span th:if="${nlpPrediction != null}" class="badge badge-success">SUCCESS</span>
+                        </h2>
+
+                        <div th:if="${nlpPrediction == null}" class="result-box">
+                            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Awaiting Text String</div>
+                            <div style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0.5rem;">
+                                Submit text on the left to evaluate sentiment, class probability, and token-level Leave-One-Out saliency attribution.
+                            </div>
+                        </div>
+
+                        <div th:if="${nlpPrediction != null}" class="result-box">
+                            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Class Classification</div>
+                            <div class="result-val" id="nlp-predicted-class" th:text="${nlpPrediction.prediction}">Negative / Risk</div>
+
+                            <div style="display: flex; justify-content: space-between; font-size: 0.9rem; margin-top: 0.5rem;">
+                                <span>Confidence: <strong style="color: var(--success);" id="nlp-confidence" th:text="${#numbers.formatDecimal(nlpPrediction.confidence * 100, 1, 1) + '%'}">91.2%</strong></span>
+                                <span>Latency: <strong style="color: #fff;" th:text="${nlpPrediction.latencyMs + ' ms'}">12 ms</strong></span>
+                            </div>
+
+                            <!-- Conformal Set -->
+                            <div th:if="${nlpPrediction.conformalPredictionSet != null}" style="margin-top: 0.85rem; padding: 0.5rem 0.75rem; background: rgba(96, 165, 250, 0.12); border: 1px solid rgba(96, 165, 250, 0.35); border-radius: 6px; font-size: 0.85rem;">
+                                <strong style="color: var(--primary);">Conformal Prediction Set (90% Finite-Sample Coverage):</strong>
+                                <span style="font-family: monospace; color: #fff; margin-left: 0.35rem;" th:text="${nlpPrediction.conformalPredictionSet}">{Negative}</span>
+                            </div>
+
+                            <!-- Real Token Saliency Attribution -->
+                            <div th:if="${nlpPrediction.tokenAttributions != null}" style="margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 0.75rem;">
+                                <div style="font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.65rem;">
+                                    Leave-One-Out Token Saliency Attribution ($\Delta P$ Score):
+                                </div>
+                                <div style="display: flex; flex-wrap: wrap; gap: 0.4rem;" id="token-attribution-container">
+                                    <span th:each="t : ${nlpPrediction.tokenAttributions}"
+                                          th:text="${t.token + ' (' + (t.attribution >= 0 ? '+' : '') + #numbers.formatDecimal(t.attribution, 1, 3) + ')'}"
+                                          style="font-family: monospace; font-size: 0.8rem; padding: 0.25rem 0.5rem; border-radius: 4px;"
+                                          th:styleappend="${t.attribution > 0.01 ? 'background: rgba(239, 68, 68, 0.2); border: 1px solid #ef4444; color: #fca5a5;' : (t.attribution < -0.01 ? 'background: rgba(52, 211, 153, 0.2); border: 1px solid #34d399; color: #6ee7b7;' : 'background: rgba(156, 163, 175, 0.15); border: 1px solid rgba(156, 163, 175, 0.3); color: #d1d5db;')}">
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            if (tab === 'vision') {
+                document.getElementById('tab-btn-vision').classList.add('active');
+                document.getElementById('tab-vision').classList.add('active');
+            } else if (tab === 'nlp') {
+                document.getElementById('tab-btn-nlp').classList.add('active');
+                document.getElementById('tab-nlp').classList.add('active');
+            } else {
+                document.getElementById('tab-btn-tabular').classList.add('active');
+                document.getElementById('tab-tabular').classList.add('active');
+            }
+        }
+
+        function selectSample(sampleKey, modelName) {
+            document.getElementById('sample_image_input').value = sampleKey;
+            document.getElementById('vision_model').value = modelName;
+        }
+
+        function previewSelectedImage(input) {
+            if (input.files && input.files[0]) {
+                const file = input.files[0];
+                document.getElementById('sample_image_input').value = file.name;
+                const statusBox = document.getElementById('vision-edge-status');
+                if (statusBox) {
+                    statusBox.style.display = 'block';
+                    statusBox.innerHTML = `⚡ <strong>Edge Ingestion:</strong> ${file.name} (${(file.size / 1024).toFixed(1)} KB) • Normalizing tensor on client canvas...`;
+                }
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = new Image();
+                    img.onload = function() {
+                        const canvas = document.createElement('canvas');
+                        canvas.width = 28;
+                        canvas.height = 28;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, 28, 28);
+                        if (statusBox) {
+                            statusBox.innerHTML = `⚡ <strong>Client Edge Processing:</strong> Downsampled ${img.width}&times;${img.height} &rarr; 28&times;28 normalized tensor matrix (Hardware-accelerated).`;
+                        }
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            if (window.location.search.includes('modality=COMPUTER_VISION')) {
+                switchTab('vision');
+            }
+        });
+    </script>
+</body>
+</html>

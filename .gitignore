@@ -1,0 +1,9 @@
+﻿target/
+storage/
+storage-showcase/
+*.aux
+*.log
+*.out
+*.toc
+.idea/
+*.iml

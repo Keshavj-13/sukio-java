@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sukio: Machine Learning Solutions Marketplace &amp; AutoML Platform</title>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <link rel="stylesheet" href="/css/sukio.css">
+</head>
+<body>
+    <nav th:replace="~{fragments/navbar :: navbar('home')}"></nav>
+
+    <main>
+        <section class="hero">
+            <h1>Sukio: Build, Buy &amp; Commission ML Models</h1>
+            <p>
+                Train AutoML baselines in seconds, acquire verified pre-trained models in the marketplace, or commission specialist engineers for custom deployments.
+            </p>
+            <div class="hero-actions">
+                <a href="/marketplace" class="btn btn-lg">Explore Marketplace Catalog</a>
+                <a href="/predict" class="btn btn-lg btn-secondary">Test Computer Vision Sandbox</a>
+                <a href="/dashboard" class="btn btn-lg btn-outline">Platform Dashboard</a>
+            </div>
+        </section>
+
+        <section class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-val" th:text="${marketplaceCount != null ? marketplaceCount : 8}" style="color: var(--primary);">8</div>
+                <div class="stat-label">Marketplace Solutions</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-val" th:text="${datasetCount != null ? datasetCount : 0}" style="color: var(--success);">0</div>
+                <div class="stat-label">Ingested Datasets</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-val" th:text="${modelCount != null ? modelCount : 0}" style="color: var(--info);">0</div>
+                <div class="stat-label">Trained Models</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-val" style="color: var(--warning);">READY</div>
+                <div class="stat-label">AutoML + Vision Engine</div>
+            </div>
+        </section>
+
+        <section class="grid-pillars">
+            <div class="pillar-card">
+                <div>
+                    <h3 class="pillar-title">1. Build: AutoML Studio</h3>
+                    <p class="pillar-desc">
+                        Ingest Tabular or Vision datasets with automated data leakage checks. Run sweeps across Random Forest, Gradient Boosting, XGBoost, and LightGBM with SHAP explainability.
+                    </p>
+                </div>
+                <a href="/training" class="pillar-link">Launch Training Studio &rarr;</a>
+            </div>
+
+            <div class="pillar-card">
+                <div>
+                    <h3 class="pillar-title">2. Buy: Solutions Catalog</h3>
+                    <p class="pillar-desc">
+                        Browse verified neural architectures (ResNet-50, MobileNet-V3, YOLOv8) and tabular models with benchmark metrics and direct artifact downloads.
+                    </p>
+                </div>
+                <a href="/marketplace" class="pillar-link">Browse Solutions Catalog &rarr;</a>
+            </div>
+
+            <div class="pillar-card">
+                <div>
+                    <h3 class="pillar-title">3. Hire: Commission Board</h3>
+                    <p class="pillar-desc">
+                        Post a scoped request to ML engineers for strict latency targets, edge quantization, or domain-specific model delivery.
+                    </p>
+                </div>
+                <a href="/hire" class="pillar-link">Post Scoped ML Request &rarr;</a>
+            </div>
+        </section>
+
+        <section class="features-banner">
+            <div>
+                <h3 style="font-size: 1.15rem; font-weight: 700; color: #fff; margin-bottom: 0.35rem;">Test Real-Time Computer Vision Inference</h3>
+                <p style="color: var(--text-muted); font-size: 0.925rem;">
+                    Upload custom images or test benchmark samples directly in the interactive ONNX sandbox.
+                </p>
+            </div>
+            <a href="/predict" class="btn">Launch Vision Sandbox &rarr;</a>
+        </section>
+    </main>
+</body>
+</html>

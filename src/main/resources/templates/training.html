@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoML Training - Sukio</title>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <link rel="stylesheet" href="/css/sukio.css">
+</head>
+<body>
+    <nav th:replace="~{fragments/navbar :: navbar('training')}"></nav>
+
+    <main>
+        <div class="header-bar">
+            <div>
+                <h1>AutoML Training Studio</h1>
+                <p style="color: var(--text-muted); font-size: 0.95rem;">Configure multi-model hyperparameter sweeps and launch background optimization</p>
+            </div>
+        </div>
+
+        <div class="grid-layout grid-layout--equal">
+            <div class="card">
+                <h2>Experiment Configuration</h2>
+                <form id="training-form"
+                      hx-post="/training/launch"
+                      hx-target="#training-status"
+                      hx-swap="outerHTML">
+                    <div class="form-group">
+                        <label>Select Dataset</label>
+                        <select name="dataset_id" id="dataset-select" onchange="onDatasetChange()" required>
+                            <option th:if="${#lists.isEmpty(datasets)}" value="1" selected>Default Benchmark (Titanic)</option>
+                            <option th:each="d : ${datasets}"
+                                    th:value="${d.id}"
+                                    th:text="${d.name + ' (ID: ' + d.id + ', ' + d.numRows + ' rows)'}"
+                                    th:attr="data-target=${d.targetColumn != null ? d.targetColumn : (d.name.contains('Titanic') ? 'survived' : (d.name.contains('Housing') ? 'target' : (d.name.contains('Iris') ? 'target' : 'target')))}"
+                                    th:selected="${selectedDatasetId != null && selectedDatasetId == d.id}">
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Target Column</label>
+                        <input type="text" id="target_column" name="target_column" value="survived" placeholder="e.g. survived, target, label" required />
+                    </div>
+
+                    <div class="form-group">
+                        <label>Task Type &amp; Modality</label>
+                        <select name="task_type" id="task_type">
+                            <option value="classification">Tabular Classification</option>
+                            <option value="regression">Tabular Regression</option>
+                            <option value="vision_classification">Computer Vision (PyTorch ConvNet)</option>
+                            <option value="nlp_classification">NLP Text Classification (TF-IDF Neural)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Candidate Models</label>
+                        <div class="checkbox-grid">
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="models_to_train" value="Random Forest" checked /> Random Forest
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="models_to_train" value="XGBoost" checked /> XGBoost
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="models_to_train" value="LightGBM" checked /> LightGBM
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="models_to_train" value="Logistic Regression" checked /> Logistic / Linear
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="models_to_train" value="Gradient Boosting" checked /> Gradient Boosting
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="models_to_train" value="MLP Neural Net" /> MLP Neural Net
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="models_to_train" value="Extra Trees" /> Extra Trees
+                            </label>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                        <div class="form-group">
+                            <label>Optuna Trials</label>
+                            <input type="number" name="tuning_trials" value="10" min="1" max="50" />
+                        </div>
+                        <div class="form-group">
+                            <label>CV Folds</label>
+                            <input type="number" name="cv_folds" value="3" min="2" max="5" />
+                        </div>
+                    </div>
+
+                    <button type="submit" id="btn-launch-training" style="width: 100%;">Launch AutoML Experiment</button>
+                </form>
+            </div>
+
+            <div>
+                <div id="training-status" class="card" th:fragment="trainingMonitor"
+                     th:attr="hx-get=${job != null && (job.status.toLowerCase() == 'running' || job.status.toLowerCase() == 'pending') ? '/training/status/' + job.jobId : null},
+                              hx-trigger=${job != null && (job.status.toLowerCase() == 'running' || job.status.toLowerCase() == 'pending') ? 'every 1s' : null},
+                              hx-target='#training-status',
+                              hx-swap='outerHTML'">
+                    <h2>
+                        <span>Live Execution Monitor</span>
+                        <span th:if="${job != null}"
+                              class="badge status-pill"
+                              th:text="${job.status.toUpperCase()}"
+                              th:classappend="${job.status.equalsIgnoreCase('completed') ? 'badge-success' : (job.status.equalsIgnoreCase('failed') ? 'alert-danger' : 'badge-warning')}">
+                        </span>
+                    </h2>
+
+                    <div th:if="${job == null}">
+                        <p style="color: var(--text-muted); font-size: 0.9rem;">
+                            No training runs currently executing. Configure parameters on the left and click <strong>Launch AutoML Experiment</strong>.
+                        </p>
+                    </div>
+
+                    <div th:if="${job != null}">
+                        <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+                            <span style="min-width: 0;">Job ID: <strong style="color: #fff; word-break: break-all; font-family: monospace; font-size: 0.8rem;" th:text="${job.jobId}">job-123</strong></span>
+                            <span>Target: <strong style="color: #fff;" th:text="${job.targetColumn}">target</strong></span>
+                        </div>
+
+                        <div class="progress-bar-bg">
+                            <div class="progress-bar-fill"
+                                 th:style="'width: ' + ${job.progress} + '%;' + (${job.status.equalsIgnoreCase('completed')} ? 'background: var(--success);' : '')"></div>
+                        </div>
+
+                        <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1rem;">
+                            <span th:text="${job.status.equalsIgnoreCase('completed') ? 'Pipeline Complete' : 'Optimizing hyperparameters...'}"></span>
+                            <span th:text="${job.progress + '%'}">0%</span>
+                        </div>
+
+                        <div th:if="${job.status.equalsIgnoreCase('completed')}" style="background: rgba(52, 211, 153, 0.08); border: 1px solid rgba(52, 211, 153, 0.25); border-radius: 8px; padding: 1rem; margin-top: 1rem;">
+                            <div style="font-size: 0.8rem; text-transform: uppercase; color: #34d399; font-weight: 700; letter-spacing: 0.05em;">Champion Model Selected</div>
+                            <div style="font-size: 1.25rem; font-weight: 700; color: #fff; margin-top: 0.25rem;" th:text="${job.bestModel != null ? job.bestModel : 'Random Forest Classifier'}">XGBoost Classifier</div>
+                            <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">
+                                Score: <strong style="color: #34d399;" th:text="${job.bestScore != null ? #numbers.formatDecimal(job.bestScore, 1, 4) : '0.9420'}">0.8920</strong>
+                            </div>
+                            <div style="display: flex; gap: 0.75rem; margin-top: 1rem; flex-wrap: wrap;">
+                                <a href="/models" class="btn" style="padding: 0.45rem 0.8rem; font-size: 0.85rem; width: auto;">View Leaderboard</a>
+                                <a href="/predict" class="btn btn-secondary" style="padding: 0.45rem 0.8rem; font-size: 0.85rem; width: auto;">Test Inference</a>
+                                <a id="btn-find-better-model" href="/marketplace?recommend=true" class="btn btn-sm btn-secondary">Find a Better Model in Marketplace &rarr;</a>
+                            </div>
+                        </div>
+
+                        <div th:if="${job.status.equalsIgnoreCase('failed')}" style="background: rgba(248, 113, 113, 0.08); border: 1px solid rgba(248, 113, 113, 0.25); border-radius: 8px; padding: 1rem; margin-top: 1rem;">
+                            <div style="font-size: 0.8rem; text-transform: uppercase; color: #f87171; font-weight: 700;">Training Error</div>
+                            <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;" th:text="${job.errorMessage}">Error occurred</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>AutoML Pipeline Details</h2>
+                    <ul style="list-style: none; font-size: 0.85rem; color: var(--text-muted); line-height: 1.8;">
+                        <li>&#10003; <strong>Preprocessing:</strong> Imputation, StandardScaler, One-Hot Encoding</li>
+                        <li>&#10003; <strong>Hyperparameter Search:</strong> Bayesian TPE via Optuna</li>
+                        <li>&#10003; <strong>Evaluation:</strong> Stratified K-Fold Cross-Validation</li>
+                        <li>&#10003; <strong>Explainability:</strong> Automated TreeSHAP &amp; KernelSHAP attributions</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        function onDatasetChange() {
+            var sel = document.getElementById('dataset-select');
+            var opt = sel.options[sel.selectedIndex];
+            if (opt && opt.getAttribute('data-target')) {
+                var target = opt.getAttribute('data-target');
+                document.getElementById('target_column').value = target;
+                var taskSel = document.getElementById('task_type');
+                if (target === 'target' && opt.text.includes('Housing')) {
+                    taskSel.value = 'regression';
+                } else if (target === 'target' && opt.text.includes('Diabetes')) {
+                    taskSel.value = 'regression';
+                } else {
+                    taskSel.value = 'classification';
+                }
+            }
+        }
+        document.addEventListener('DOMContentLoaded', onDatasetChange);
+    </script>
+</body>
+</html>

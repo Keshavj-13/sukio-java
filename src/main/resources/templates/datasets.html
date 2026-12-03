@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Datasets - Sukio</title>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <link rel="stylesheet" href="/css/sukio.css">
+</head>
+<body>
+    <nav th:replace="~{fragments/navbar :: navbar('datasets')}"></nav>
+
+    <main>
+        <div class="header-bar">
+            <div>
+                <h1>Datasets &amp; Diagnostics</h1>
+                <p style="color: var(--text-muted); font-size: 0.95rem;">Upload tabular and computer vision datasets, run automated schema validation, and inspect data quality</p>
+            </div>
+        </div>
+
+        <div class="grid-layout">
+            <div>
+                <div class="card">
+                    <h2>Upload Dataset</h2>
+                    <form id="dataset-upload-form"
+                          hx-post="/datasets/upload"
+                          hx-target="#dataset-table-body"
+                          hx-swap="outerHTML"
+                          hx-encoding="multipart/form-data"
+                          enctype="multipart/form-data">
+                        <div class="form-group">
+                            <label>File (CSV or Excel)</label>
+                            <input type="file" id="dataset-file-input" name="file" accept=".csv, .xlsx, .xls, .gz" required onchange="handleDatasetFileSelection(this)" />
+                            <div id="sniff-status" style="display: none; margin-top: 0.5rem; font-size: 0.8rem; padding: 0.5rem 0.75rem; border-radius: 6px; background: rgba(96, 165, 250, 0.1); border: 1px solid rgba(96, 165, 250, 0.3); color: var(--primary);"></div>
+                        </div>
+                        <div class="form-group">
+                            <label>Dataset Name (Optional)</label>
+                            <input type="text" id="dataset-name-input" name="name" placeholder="e.g. churn_v2 or defect_data" />
+                        </div>
+                        <div class="form-group">
+                            <label>Target Column (Optional)</label>
+                            <input type="text" id="dataset-target-input" name="target_column" placeholder="e.g. churn or label" />
+                        </div>
+                        <button type="submit" id="btn-upload-dataset" style="width: 100%;">Upload Dataset</button>
+                    </form>
+                    <script>
+                        async function handleDatasetFileSelection(input) {
+                            const file = input.files && input.files[0];
+                            const badge = document.getElementById('sniff-status');
+                            if (!file) {
+                                if (badge) badge.style.display = 'none';
+                                return;
+                            }
+                            badge.style.display = 'block';
+                            badge.innerHTML = '🔍 Sniffing schema & inspecting byte encoding...';
+
+                            const isCsv = file.name.endsWith('.csv');
+                            if (!isCsv) {
+                                badge.innerHTML = `📦 ${file.name} (${(file.size / 1024).toFixed(1)} KB) ready for ingest`;
+                                return;
+                            }
+
+                            try {
+                                const slice = file.slice(0, 16384);
+                                const text = await slice.text();
+                                const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+                                if (lines.length > 0) {
+                                    const header = lines[0];
+                                    let delimiter = ',';
+                                    if ((header.match(/\t/g) || []).length > (header.match(/,/g) || []).length) delimiter = '\\t';
+                                    else if ((header.match(/;/g) || []).length > (header.match(/,/g) || []).length) delimiter = ';';
+                                    
+                                    const cols = header.split(delimiter);
+                                    let compressionNote = '';
+                                    if (typeof window.CompressionStream !== 'undefined') {
+                                        compressionNote = ' • ⚡ Edge GZIP acceleration ready';
+                                    }
+                                    badge.innerHTML = `✨ <strong>In-Browser Sniffer:</strong> Delimiter: [<code>${delimiter === '\\t' ? 'TAB' : delimiter}</code>] • ${cols.length} cols • ~${lines.length} rows previewed${compressionNote}`;
+                                    
+                                    // Auto-suggest target column if last column looks like target
+                                    const targetInput = document.getElementById('dataset-target-input');
+                                    if (targetInput && !targetInput.value && cols.length > 1) {
+                                        const lastCol = cols[cols.length - 1].trim();
+                                        if (['label', 'target', 'churn', 'survived', 'class', 'species'].includes(lastCol.toLowerCase())) {
+                                            targetInput.value = lastCol;
+                                        }
+                                    }
+                                }
+                            } catch (e) {
+                                badge.innerHTML = `📦 ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+                            }
+                        }
+                    </script>
+
+                    <div style="margin-top: 1.5rem; border-top: 1px solid var(--border); padding-top: 1rem;">
+                        <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Built-in Benchmarks (Tabular &amp; Vision)</div>
+                        <div class="example-grid">
+                            <button type="button" class="example-btn" hx-post="/datasets/load-benchmark/titanic" hx-target="#dataset-table-body" hx-swap="outerHTML">Titanic</button>
+                            <button type="button" class="example-btn" hx-post="/datasets/load-benchmark/iris" hx-target="#dataset-table-body" hx-swap="outerHTML">Iris</button>
+                            <button type="button" class="example-btn" id="btn-load-mnist" hx-post="/datasets/load-benchmark/mnist" hx-target="#dataset-table-body" hx-swap="outerHTML" style="border-color: var(--primary); color: #fff;">MNIST (Vision)</button>
+                            <button type="button" class="example-btn" hx-post="/datasets/load-benchmark/california_housing" hx-target="#dataset-table-body" hx-swap="outerHTML">Housing</button>
+                            <button type="button" class="example-btn" hx-post="/datasets/load-benchmark/diabetes" hx-target="#dataset-table-body" hx-swap="outerHTML">Diabetes</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <div id="datasets" class="card">
+                    <h2>Available Datasets</h2>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width: 70px;">ID</th>
+                                    <th>Name</th>
+                                    <th>Rows &times; Cols</th>
+                                    <th>Target</th>
+                                    <th>Size</th>
+                                    <th>Modality / Task</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dataset-table-body" th:fragment="datasetTableBody">
+                                <tr th:if="${uploadError != null}">
+                                    <td colspan="7" style="color: var(--danger); background: rgba(248, 113, 113, 0.12); padding: 0.75rem 1rem; border: 1px solid var(--danger);">
+                                        <strong>Upload Failed:</strong> <span th:text="${uploadError}">Error message</span>
+                                    </td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(datasets)}">
+                                    <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                        No datasets loaded yet. Click a benchmark on the left or upload a CSV file!
+                                    </td>
+                                </tr>
+                                <tr th:each="ds : ${datasets}">
+                                    <td>
+                                        <span class="badge" style="background: rgba(96, 165, 250, 0.15); color: var(--primary); font-family: monospace; font-size: 0.85rem;" th:text="'#' + ${ds.id}">#1</span>
+                                    </td>
+                                    <td style="font-weight: 600; color: #fff;">
+                                        <span th:text="${ds.name}">Titanic Survival</span>
+                                        <span th:if="${ds.isExample}" class="badge badge-primary" style="margin-left: 0.4rem; font-size: 0.7rem;">Benchmark</span>
+                                    </td>
+                                    <td th:text="${ds.numRows + ' x ' + ds.numColumns}">891 x 8</td>
+                                    <td>
+                                        <code style="color: var(--primary);" th:text="${ds.targetColumn != null ? ds.targetColumn : 'None'}">survived</code>
+                                    </td>
+                                    <td th:text="${(ds.fileSize != null ? (ds.fileSize / 1024) : 0) + ' KB'}">61 KB</td>
+                                    <td>
+                                        <span th:if="${ds.modality == 'COMPUTER_VISION'}" class="badge badge-primary" style="margin-right: 0.3rem;">VISION</span>
+                                        <span th:unless="${ds.modality == 'COMPUTER_VISION'}" class="badge badge-muted" style="margin-right: 0.3rem;">TABULAR</span>
+                                        <span th:text="${ds.taskType != null ? ds.taskType : 'classification'}">classification</span>
+                                    </td>
+                                    <td style="display: flex; gap: 0.5rem; align-items: center;">
+                                        <a th:href="@{'/training?dataset_id=' + ${ds.id}}" class="btn" style="padding: 0.35rem 0.75rem; font-size: 0.8rem; width: auto;">Train &rarr;</a>
+                                        <button type="button"
+                                                th:attr="hx-delete=@{'/datasets/delete/' + ${ds.id}}"
+                                                hx-target="#dataset-table-body"
+                                                hx-swap="outerHTML"
+                                                class="btn btn-danger"
+                                                style="padding: 0.35rem 0.6rem; font-size: 0.8rem; width: auto;">
+                                            Delete
+                                        </button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>Dataset Diagnostics &amp; Quality Guide</h2>
+                    <p style="font-size: 0.875rem; color: var(--text-muted); margin-bottom: 0.75rem;">
+                        Uploaded datasets are automatically verified for data leakage, feature distribution anomalies, missingness percentages, and high-cardinality flags.
+                    </p>
+                    <div style="display: flex; gap: 0.75rem;">
+                        <a href="/training" class="btn" style="width: auto;">Start AutoML on Dataset &rarr;</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Sukio</title>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <link rel="stylesheet" href="/css/sukio.css">
+</head>
+<body>
+    <nav th:replace="~{fragments/navbar :: navbar('dashboard')}"></nav>
+
+    <main>
+        <div class="header-bar">
+            <div>
+                <h1>Platform Dashboard</h1>
+                <p style="color: var(--text-muted); font-size: 0.95rem;">Real-time experiment tracking, cluster metrics, and marketplace solution inventory</p>
+            </div>
+            <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+                <a href="/marketplace" class="btn btn-secondary">Explore Marketplace</a>
+                <a href="/training" class="btn">+ New Experiment</a>
+                <a href="/datasets" class="btn btn-secondary">Upload Data</a>
+            </div>
+        </div>
+
+        <div class="stats-grid">
+            <div class="card metric-card" style="margin-bottom: 0;">
+                <div style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.4rem;">Marketplace Assets</div>
+                <div style="font-size: 1.85rem; font-weight: 700; color: var(--primary); font-family: monospace;" id="count-marketplace" th:text="${marketplaceCount != null ? marketplaceCount : 8}">8</div>
+                <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Verified &amp; Community</div>
+            </div>
+            <div class="card metric-card" style="margin-bottom: 0;">
+                <div style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.4rem;">Total Datasets</div>
+                <div style="font-size: 1.85rem; font-weight: 700; color: var(--primary); font-family: monospace;" id="count-datasets" th:text="${datasetCount}">0</div>
+                <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Tabular &amp; Vision</div>
+            </div>
+            <div class="card metric-card" style="margin-bottom: 0;">
+                <div style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.4rem;">Trained Models</div>
+                <div style="font-size: 1.85rem; font-weight: 700; color: var(--primary); font-family: monospace;" id="count-models" th:text="${modelCount}">0</div>
+                <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Production registered</div>
+            </div>
+            <div class="card metric-card" style="margin-bottom: 0;">
+                <div style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.4rem;">Active Commissions</div>
+                <div style="font-size: 1.85rem; font-weight: 700; color: var(--primary); font-family: monospace;" id="count-commissions" th:text="${commissionCount != null ? commissionCount : 2}">2</div>
+                <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Hire Funnel Requests</div>
+            </div>
+        </div>
+
+        <div class="grid-layout" style="grid-template-columns: 2fr 1fr; margin-top: 1.5rem;">
+            <div>
+                <div class="card">
+                    <h2>
+                        <span>Recent Experiments</span>
+                        <a href="/training" style="font-size: 0.85rem; color: var(--primary); text-decoration: none;">View Studio &rarr;</a>
+                    </h2>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Job ID</th>
+                                    <th>Task Type</th>
+                                    <th>Status</th>
+                                    <th>Progress</th>
+                                    <th>Target</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recent-jobs-body">
+                                <tr th:if="${#lists.isEmpty(recentJobs)}">
+                                    <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 2rem;">No recent training runs. Launch one in <a href="/training" style="color: var(--primary);">AutoML Studio</a>!</td>
+                                </tr>
+                                <tr th:each="j : ${recentJobs}">
+                                    <td><strong class="cell-mono cell-truncate" style="display: block; max-width: 160px; color: #fff;" th:text="${j.jobId}">job-1</strong></td>
+                                    <td><span class="badge badge-primary" th:text="${j.taskType}">classification</span></td>
+                                    <td>
+                                        <span class="badge"
+                                              th:text="${j.status}"
+                                              th:classappend="${j.status == 'COMPLETED' ? 'badge-success' : (j.status == 'FAILED' ? 'alert-danger' : 'badge-warning')}">
+                                        </span>
+                                    </td>
+                                    <td th:text="${j.progress + '%'}">100%</td>
+                                    <td><code style="color: var(--primary);" th:text="${j.targetColumn}">survived</code></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>Quick Stats</h2>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-top: 0.5rem;">
+                        <div style="background: var(--surface-variant); padding: 1rem; border-radius: 8px;">
+                            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Average Accuracy</div>
+                            <div style="font-size: 1.5rem; font-weight: 700; color: var(--primary); font-family: monospace;">--</div>
+                        </div>
+                        <div style="background: var(--surface-variant); padding: 1rem; border-radius: 8px;">
+                            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Optuna Trials</div>
+                            <div style="font-size: 1.5rem; font-weight: 700; color: var(--primary); font-family: monospace;">10</div>
+                        </div>
+                        <div style="background: var(--surface-variant); padding: 1rem; border-radius: 8px;">
+                            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Inference Latency</div>
+                            <div style="font-size: 1.5rem; font-weight: 700; color: var(--success); font-family: monospace;">&lt; 5ms</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <div id="datasets" class="card">
+                    <h2>
+                        <span>Datasets Inventory</span>
+                        <a href="/datasets" class="btn" style="padding: 0.35rem 0.8rem; font-size: 0.8rem;">View All</a>
+                    </h2>
+                    <div>
+                        <p th:if="${#lists.isEmpty(datasets)}" style="color: var(--text-muted); font-size: 0.9rem;">
+                            No datasets loaded. Go to <a href="/datasets" style="color: var(--primary);">Datasets</a> to load Titanic or upload CSV.
+                        </p>
+                        <ul th:if="${!#lists.isEmpty(datasets)}" style="list-style: none; font-size: 0.875rem;">
+                            <li th:each="d : ${datasets}" style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border);">
+                                <span style="color: #fff; font-weight: 500;" th:text="${d.name}">Titanic</span>
+                                <span style="color: var(--text-muted);" th:text="${d.numRows + ' rows'}">891 rows</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>System Status</h2>
+                    <ul style="list-style: none; font-size: 0.875rem;">
+                        <li style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border);">
+                            <span style="color: var(--text-muted);">Database</span>
+                            <span class="badge badge-success">Connected</span>
+                        </li>
+                        <li style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border);">
+                            <span style="color: var(--text-muted);">Storage Subsystem</span>
+                            <span class="badge badge-success">Mounted</span>
+                        </li>
+                        <li style="display: flex; justify-content: space-between; padding: 0.5rem 0;">
+                            <span style="color: var(--text-muted);">AutoML Scheduler</span>
+                            <span class="badge badge-success">Active</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

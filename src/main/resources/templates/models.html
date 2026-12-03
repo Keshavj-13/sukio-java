@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Model Leaderboard - Sukio</title>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <link rel="stylesheet" href="/css/sukio.css">
+</head>
+<body>
+    <nav th:replace="~{fragments/navbar :: navbar('models')}"></nav>
+
+    <main>
+        <div class="header-bar">
+            <div>
+                <h1>Model Leaderboard &amp; Explainability</h1>
+                <p style="color: var(--text-muted); font-size: 0.95rem;">Rank and compare trained candidate models by validation performance and inspect feature importances</p>
+            </div>
+            <a href="/predict" class="btn">Test in Prediction Sandbox &rarr;</a>
+        </div>
+
+        <div class="card">
+            <h2>Registered Models Leaderboard</h2>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Model Name</th>
+                            <th>Type / Architecture</th>
+                            <th>Task Type</th>
+                            <th>Accuracy / Score</th>
+                            <th>F1 Score</th>
+                            <th>ROC-AUC / RMSE</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="models-table-body" th:fragment="modelsTableBody">
+                        <tr th:if="${#lists.isEmpty(models)}">
+                            <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                                No trained models found yet. Run an experiment in <a href="/training" style="color: var(--primary);">AutoML Studio</a>!
+                            </td>
+                        </tr>
+                        <tr th:each="m : ${models}">
+                            <td>
+                                <strong style="color: #fff;" th:text="${m.modelName}">Model Name</strong>
+                                <span th:if="${m.isDeployed}" class="badge badge-success" style="margin-left: 0.5rem;">CHAMPION</span>
+                            </td>
+                            <td th:text="${m.modelType}">Random Forest</td>
+                            <td>
+                                <span class="badge badge-primary" th:text="${m.taskType}">classification</span>
+                            </td>
+                            <td>
+                                <strong style="color: #34d399; font-family: monospace;" th:text="${m.accuracy != null ? #numbers.formatDecimal(m.accuracy, 1, 4) : '--'}">0.8900</strong>
+                            </td>
+                            <td style="font-family: monospace;" th:text="${m.f1Score != null ? #numbers.formatDecimal(m.f1Score, 1, 4) : '--'}">0.8800</td>
+                            <td style="font-family: monospace;" th:text="${m.rocAuc != null ? #numbers.formatDecimal(m.rocAuc, 1, 4) : '--'}">0.9200</td>
+                            <td>
+                                <a th:href="@{'/predict?model_id=' + ${m.id}}" class="btn" style="padding: 0.35rem 0.75rem; font-size: 0.8rem; width: auto;">Test Inference &rarr;</a>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Explainability &amp; Attributions (SHAP &amp; LIME)</h2>
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">
+                Select a model from the leaderboard to generate global TreeSHAP summary plots, waterfall feature contributions, and localized decision boundaries.
+            </p>
+            <div style="background: var(--surface-variant); padding: 1.5rem; border-radius: 8px; border: 1px solid var(--border); text-align: center;">
+                <p style="color: var(--text-muted); font-size: 0.875rem;">SHAP attributions calculate Shapley values per feature for model interpretability.</p>
+            </div>
+        </div>
+    </main>
+</body>
+</html>
